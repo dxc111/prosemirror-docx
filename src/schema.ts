@@ -1,7 +1,6 @@
 import { HeadingLevel, ShadingType } from 'docx';
 import { DocxSerializer, MarkSerializer, NodeSerializer } from './serializer';
-import { getLatexFromNode } from './utils';
-import { Mark } from 'prosemirror-model';
+import { getLatexFromNode, coverColorToHex } from './utils';
 
 export const defaultNodes: NodeSerializer = {
   text(state, node) {
@@ -70,8 +69,14 @@ export const defaultNodes: NodeSerializer = {
     state.renderInline(node);
     state.closeLink();
   },
+  table_cell(state, node) {
+
+  },
+  table_header(state, node) {},
+  table_row(state, node) {},
+  table(state, node) {},
   default(state, node) {
-    if (node.isAtom || node.isLeaf) return
+    if (node.isAtom || node.isLeaf) return;
 
     if (node.isInline) {
       state.renderInline(node);
@@ -90,7 +95,7 @@ export const defaultMarks: MarkSerializer = {
   },
   color(state, node, mark) {
     return {
-      color: mark.attrs.color || '#000000',
+      color: mark.attrs.color ? coverColorToHex(mark.attrs.color) : '#000000',
     };
   },
   font_family(state, node, mark) {
@@ -108,18 +113,19 @@ export const defaultMarks: MarkSerializer = {
     };
   },
   highlight(state, node, mark) {
+    console.log('highlight', mark.attrs.color);
     return {
-      highlight: mark.attrs.color || 'transparent',
+      highlight: mark.attrs.color ? coverColorToHex(mark.attrs.color) : undefined,
     };
   },
   abbr() {
     // TODO: abbreviation
     return {};
   },
-  subscript() {
+  sub() {
     return { subScript: true };
   },
-  superscript() {
+  sup() {
     return { subScript: true };
   },
   strike() {
