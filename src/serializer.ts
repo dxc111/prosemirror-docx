@@ -14,9 +14,8 @@ import {
   Bookmark,
   ImageRun,
   AlignmentType,
-  Table,
   TableRow,
-  TableCell,
+  FootnoteReferenceRun,
 } from 'docx';
 import { INumbering, createNumbering, NumberingStyles } from './numbering';
 import { createDocFromState, createShortId } from './utils';
@@ -80,12 +79,18 @@ export class DocxSerializerState<S extends Schema = any> {
 
   currentNumbering?: { reference: string; level: number };
 
+  private footnoteIdx: number;
+
+  private footnoteIds: string[];
+
   constructor(nodes: NodeSerializer<S>, marks: MarkSerializer<S>, options: Options) {
     this.nodes = nodes;
     this.marks = marks;
     this.options = options ?? {};
     this.children = [];
     this.numbering = [];
+    this.footnoteIdx = 0;
+    this.footnoteIds = [];
   }
 
   renderContent(parent: ProsemirrorNode<S>) {
@@ -281,6 +286,12 @@ export class DocxSerializerState<S extends Schema = any> {
     });
   }
 
+  footnoteRef(id: string) {
+    this.footnoteIds.push(id);
+    this.footnoteIdx += 1;
+    this.current.push(new FootnoteReferenceRun(this.footnoteIdx));
+  }
+
   image(src: string, align: AlignOptions = 'center') {
     const { arrayBuffer, width, height } = this.options.getImageBuffer(src);
 
@@ -340,10 +351,19 @@ export class DocxSerializer<S extends Schema = any> {
     this.marks = marks;
   }
 
-  serialize(content: ProsemirrorNode<S>, options: Options, footerText = 'Powered by prosemirror-docx') {
+  serialize(
+    content: ProsemirrorNode<S>,
+    options: Options,
+    footerText = '',
+    footnotes: string[] = [],
+  ) {
     const state = new DocxSerializerState<S>(this.nodes, this.marks, options);
     state.renderContent(content);
+    const f: Record<number, any> = footnotes.reduce((acc: Record<number, any>, cur, idx) => {
+      acc[idx + 1] = { children: [new Paragraph({ children: [new TextRun(cur)] })] };
+      return acc;
+    }, {});
 
-    return createDocFromState(state, footerText);
+    return createDocFromState(state, footerText, f);
   }
 }
