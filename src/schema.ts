@@ -73,9 +73,7 @@ export const defaultNodes: NodeSerializer = {
     state.renderInline(node);
     state.closeLink();
   },
-  table_cell(state, node) {
-
-  },
+  table_cell(state, node) {},
   table_header(state, node) {},
   table_row(state, node) {},
   table(state, node) {},
@@ -110,11 +108,13 @@ export const defaultMarks: MarkSerializer = {
     };
   },
   font_size(state, node, mark) {
-    return {
-      font: {
-        name: mark.attrs.font_family || 'Kaiti SC',
-      },
-    };
+    try {
+      return {
+        size: parseInt(mark.attrs.fontSize || '', 10),
+      };
+    } catch (e) {
+      return {};
+    }
   },
   highlight(state, node, mark) {
     console.log('highlight', mark.attrs.color);
