@@ -40,6 +40,9 @@ export const defaultNodes: NodeSerializer = {
     state.renderInline(node);
     state.closeBlock(node);
   },
+  comment(state, node) {
+    state.wrapComment(node);
+  },
   heading(state, node) {
     state.renderInline(node);
     const heading = [
@@ -108,7 +111,7 @@ export const defaultNodes: NodeSerializer = {
   table_row(state, node) {},
   table(state, node) {
     state.table(node);
-    console.log(state);
+    // console.log(state);
   },
   default(state, node) {
     if (node.isAtom || node.isLeaf) return;
@@ -151,7 +154,7 @@ export const defaultMarks: MarkSerializer = {
   },
   highlight(state, node, mark) {
     const target = colors.find((c) => c.value === mark.attrs.color);
-    console.log('highlight', target);
+    // console.log('highlight', target);
     return target
       ? {
           highlight: target.name,

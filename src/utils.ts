@@ -22,8 +22,11 @@ export function createDocFromState(
   footerText?: string,
   footnotes: Record<number, any> = {},
 ) {
+  console.log('createDocFromState', state);
   return new Document({
-    footnotes,
+    // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+    footnotes, // @ts-ignore
+    comments: { children: state.comments },
     numbering: {
       config: state.numbering,
     },

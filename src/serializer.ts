@@ -20,6 +20,10 @@ import {
   TabStopType,
   TextRun,
   WidthType,
+  CommentRangeStart,
+  CommentRangeEnd,
+  CommentReference,
+  ICommentOptions,
 } from 'docx';
 import { createNumbering, INumbering, NumberingStyles } from './numbering';
 import { createDocFromState, createShortId } from './utils';
@@ -64,7 +68,6 @@ export type IMathOpts = {
 };
 
 let currentLink: { link: string; stack: ParagraphChild[] } | undefined;
-const currentTable: Array<{ rows: TableRow[] }> = [];
 
 export class DocxSerializerState<S extends Schema = any> {
   nodes: NodeSerializer<S>;
@@ -82,6 +85,8 @@ export class DocxSerializerState<S extends Schema = any> {
   current: ParagraphChild[] = [];
 
   currentLink?: { link: string; children: IRunOptions[] };
+
+  comments: ICommentOptions[] = [];
 
   // Optionally add options
   nextParentParagraphOpts?: IParagraphOptions;
@@ -109,7 +114,6 @@ export class DocxSerializerState<S extends Schema = any> {
   }
 
   render(node: ProsemirrorNode<S>, parent: ProsemirrorNode<S>, index: number) {
-    if (typeof parent === 'number') throw new Error('!');
     const target = this.nodes[node.type.name] || this.nodes.default;
     if (!target) throw new Error(`Token type \`${node.type.name}\` not supported by Word renderer`);
     target(this, node, parent, index);
@@ -142,6 +146,27 @@ export class DocxSerializerState<S extends Schema = any> {
       stack: this.current,
     };
     this.current = [];
+  }
+
+  curIdx = 0;
+
+  wrapComment(node: ProsemirrorNode) {
+    if (node.type.name === 'comment') {
+      this.comments.push({
+        id: this.curIdx,
+        text: node.attrs.comment,
+        date: new Date(node.attrs.createDate),
+      });
+      this.current.push(new CommentRangeStart(this.curIdx));
+      this.renderInline(node);
+      this.current.push(
+        new CommentRangeEnd(this.curIdx),
+        new TextRun({
+          children: [new CommentReference(this.curIdx)],
+        }),
+      );
+      this.curIdx += 1;
+    }
   }
 
   closeLink() {
