@@ -2,8 +2,14 @@ import { Mark, Node as ProsemirrorNode, Schema } from 'prosemirror-model';
 import {
   AlignmentType,
   Bookmark,
+  Column,
+  ColumnBreak,
+  CommentRangeEnd,
+  CommentRangeStart,
+  CommentReference,
   ExternalHyperlink,
   FootnoteReferenceRun,
+  ICommentOptions,
   ImageRun,
   IParagraphOptions,
   IRunOptions,
@@ -12,6 +18,7 @@ import {
   MathRun,
   Paragraph,
   ParagraphChild,
+  SectionType,
   SequentialIdentifier,
   Table,
   TableCell,
@@ -20,12 +27,6 @@ import {
   TabStopType,
   TextRun,
   WidthType,
-  CommentRangeStart,
-  CommentRangeEnd,
-  CommentReference,
-  ICommentOptions,
-  ColumnBreak,
-  SectionType,
 } from 'docx';
 import { createNumbering, INumbering, NumberingStyles } from './numbering';
 import { createDocFromState, createShortId } from './utils';
@@ -330,15 +331,18 @@ export class DocxSerializerState<S extends Schema = any> {
     this.current.push(new FootnoteReferenceRun(this.footnoteIdx));
   }
 
-  image(src: string, align: AlignOptions = 'center') {
-    const { arrayBuffer, width, height } = this.options.getImageBuffer(src);
+  image(src: string, align: AlignOptions = 'center', widthPercent = 90) {
+    const { arrayBuffer, width: rawW, height: rawH } = this.options.getImageBuffer(src);
+
+    const aspect = rawH / rawW;
+    const width = this.maxImageWidth * (widthPercent / 100);
 
     this.current.push(
       new ImageRun({
         data: arrayBuffer,
         transformation: {
           width,
-          height,
+          height: width * aspect,
         },
       }),
     );
@@ -370,6 +374,8 @@ export class DocxSerializerState<S extends Schema = any> {
   table(node: ProsemirrorNode<S>) {
     const actualChildren = this.children;
     const rows: TableRow[] = [];
+    let percent = 0;
+    let colCount = 0;
     // eslint-disable-next-line @typescript-eslint/ban-ts-comment
     // @ts-ignore
     node.content.forEach(({ content: rowContent }) => {
@@ -383,7 +389,8 @@ export class DocxSerializerState<S extends Schema = any> {
       });
       // This scales images inside of tables
       this.maxImageWidth = MAX_IMAGE_WIDTH / rowContent.childCount;
-      const percent = 100 / (rowContent.childCount || 1);
+      percent = percent || 100 / (rowContent.childCount || 1);
+      colCount = rowContent.childCount;
       rowContent.forEach((cell: ProsemirrorNode<S>) => {
         this.children = [];
         this.renderContent(cell);
@@ -403,7 +410,14 @@ export class DocxSerializerState<S extends Schema = any> {
       rows.push(new TableRow({ children: cells, tableHeader }));
     });
     this.maxImageWidth = MAX_IMAGE_WIDTH;
-    const table = new Table({ rows });
+    const table = new Table({
+      rows,
+      columnWidths: new Array(colCount).fill(0).map(() => 9010 / (colCount || 1)),
+      // width: {
+      //   type: WidthType.DXA,
+      //   size: 9010,
+      // },
+    });
     // if (table instanceof Paragraph) {
     // eslint-disable-next-line @typescript-eslint/ban-ts-comment
     // @ts-ignore
@@ -418,32 +432,38 @@ export class DocxSerializerState<S extends Schema = any> {
     if (node.childCount < 1) return;
     const actualChildren = this.children;
     const columnsItems: Paragraph[] = [];
+    const columnsWidth: Column[] = [];
 
     node.content.forEach((column: ProsemirrorNode<S>, _, idx) => {
       this.children = [];
       if (idx !== 0) {
         columnsItems.push(new Paragraph({ children: [new ColumnBreak()] }));
       }
-
-      column.content.forEach((child) => {
-        this.renderContent(child);
-      });
+      columnsWidth.push(new Column({ width: (parseFloat(column.attrs.basis) / 100) * 9010 }));
+      this.maxImageWidth = (MAX_IMAGE_WIDTH * parseFloat(column.attrs.basis)) / 100;
+      this.renderContent(column);
+      // column.content.forEach((child) => {
+      //   this.renderContent(child);
+      // });
 
       columnsItems.push(...this.children);
     });
-    console.log(columnsItems);
+
     actualChildren.push({
       properties: {
         type: SectionType.CONTINUOUS,
         column: {
           space: 708,
-          count: 2,
+          count: node.childCount,
+          equalWidth: false,
+          children: columnsWidth,
         },
       },
       children: columnsItems,
     });
     actualChildren.push(new Paragraph(''));
     this.children = actualChildren;
+    this.maxImageWidth = MAX_IMAGE_WIDTH;
   }
 
   closeBlock(node: ProsemirrorNode<S>, props?: IParagraphOptions) {
