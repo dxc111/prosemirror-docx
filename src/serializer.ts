@@ -24,6 +24,8 @@ import {
   CommentRangeEnd,
   CommentReference,
   ICommentOptions,
+  ColumnBreak,
+  SectionType,
 } from 'docx';
 import { createNumbering, INumbering, NumberingStyles } from './numbering';
 import { createDocFromState, createShortId } from './utils';
@@ -76,13 +78,13 @@ export class DocxSerializerState<S extends Schema = any> {
 
   marks: MarkSerializer<S>;
 
-  children: Paragraph[];
+  children: Paragraph[] | any;
 
   numbering: INumbering[];
 
   nextRunOpts?: IRunOptions;
 
-  current: ParagraphChild[] = [];
+  current: ParagraphChild[] | any = [];
 
   currentLink?: { link: string; children: IRunOptions[] };
 
@@ -408,6 +410,38 @@ export class DocxSerializerState<S extends Schema = any> {
     actualChildren.push(table);
     // }
     // If there are multiple tables, this seperates them
+    actualChildren.push(new Paragraph(''));
+    this.children = actualChildren;
+  }
+
+  columns(node: ProsemirrorNode<S>) {
+    if (node.childCount < 1) return;
+    const actualChildren = this.children;
+    const columnsItems: Paragraph[] = [];
+
+    node.content.forEach((column: ProsemirrorNode<S>, _, idx) => {
+      this.children = [];
+      if (idx !== 0) {
+        columnsItems.push(new Paragraph({ children: [new ColumnBreak()] }));
+      }
+
+      column.content.forEach((child) => {
+        this.renderContent(child);
+      });
+
+      columnsItems.push(...this.children);
+    });
+    console.log(columnsItems);
+    actualChildren.push({
+      properties: {
+        type: SectionType.CONTINUOUS,
+        column: {
+          space: 708,
+          count: 2,
+        },
+      },
+      children: columnsItems,
+    });
     actualChildren.push(new Paragraph(''));
     this.children = actualChildren;
   }

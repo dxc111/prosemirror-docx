@@ -23,28 +23,49 @@ export function createDocFromState(
   footnotes: Record<number, any> = {},
 ) {
   console.log('createDocFromState', state);
+
+  const sections = state.children.reduce((res: any[], cur: any) => {
+    if (!cur.properties?.column) {
+      if (res[res.length - 1] && !res[res.length - 1].properties?.column) {
+        res[res.length - 1].children.push(cur);
+      } else {
+        res.push({
+          properties: {
+            type: SectionType.CONTINUOUS,
+          },
+          children: [cur],
+          footers: footerText
+            ? {
+                default: new Footer({
+                  children: [new Paragraph({ text: footerText, alignment: AlignmentType.CENTER })],
+                }),
+              }
+            : undefined,
+        });
+      }
+    } else {
+      // eslint-disable-next-line no-param-reassign
+      cur.footers = footerText
+        ? {
+            default: new Footer({
+              children: [new Paragraph({ text: footerText, alignment: AlignmentType.CENTER })],
+            }),
+          }
+        : undefined;
+      res.push(cur);
+    }
+    return res;
+  }, []);
+  console.log(sections);
   return new Document({
     // eslint-disable-next-line @typescript-eslint/ban-ts-comment
     footnotes, // @ts-ignore
     comments: { children: state.comments },
     numbering: {
       config: state.numbering,
-    },
-    sections: [
-      {
-        properties: {
-          type: SectionType.CONTINUOUS,
-        },
-        children: state.children,
-        footers: footerText
-          ? {
-              default: new Footer({
-                children: [new Paragraph({ text: footerText, alignment: AlignmentType.CENTER })],
-              }),
-            }
-          : undefined,
-      },
-    ],
+      // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+    }, // @ts-ignore
+    sections,
   });
 }
 
