@@ -375,6 +375,19 @@ export class DocxSerializerState<S extends Schema = any> {
     );
   }
 
+  addCodeBlock(node: ProsemirrorNode) {
+    if (node.textContent) {
+      node.textContent.split('\n').forEach((text) => {
+        this.children.push(
+          new Paragraph({
+            text,
+            style: 'code',
+          }),
+        );
+      });
+    }
+  }
+
   captionLabel(id: string, kind: 'Figure' | 'Table') {
     this.current.push(
       new Bookmark({

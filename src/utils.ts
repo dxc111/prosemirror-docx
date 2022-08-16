@@ -7,6 +7,7 @@ import {
   Packer,
   Paragraph,
   SectionType,
+  BorderStyle,
 } from 'docx';
 import { Node as ProsemirrorNode } from 'prosemirror-model';
 
@@ -58,6 +59,7 @@ export function createDocFromState(
   }, []);
   console.log(sections);
   return new Document({
+    background: undefined,
     // eslint-disable-next-line @typescript-eslint/ban-ts-comment
     footnotes, // @ts-ignore
     comments: { children: state.comments },
@@ -78,6 +80,37 @@ export function createDocFromState(
               line: 276,
             },
             alignment: AlignmentType.CENTER,
+          },
+        },
+        {
+          id: 'code',
+          name: 'Code',
+          basedOn: 'Normal',
+          next: 'Normal',
+          run: {
+            color: '6e7d8b',
+            italics: true,
+            size: 14,
+          },
+          paragraph: {
+            spacing: {
+              before: 30,
+              after: 30,
+              line: 276,
+            },
+            indent: { left: 250 },
+          },
+        },
+        {
+          id: 'IntenseQuote',
+          name: 'IntenseQuote',
+          basedOn: 'Normal',
+          next: 'Normal',
+          run: {
+            italics: true,
+          },
+          paragraph: {
+            indent: { left: 250 },
           },
         },
       ],
