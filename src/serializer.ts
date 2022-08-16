@@ -20,6 +20,7 @@ import {
   ParagraphChild,
   SectionType,
   SequentialIdentifier,
+  ShadingType,
   Table,
   TableCell,
   TableRow,
@@ -363,6 +364,15 @@ export class DocxSerializerState<S extends Schema = any> {
     this.addParagraphOptions({
       alignment,
     });
+  }
+
+  addAside(text = '') {
+    this.children.push(
+      new Paragraph({
+        text,
+        style: 'aside',
+      }),
+    );
   }
 
   captionLabel(id: string, kind: 'Figure' | 'Table') {
