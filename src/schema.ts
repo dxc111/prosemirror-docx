@@ -127,6 +127,20 @@ export const defaultNodes: NodeSerializer = {
   columns(state, node) {
     state.columns(node);
   },
+  inlineCitation(state, node) {
+    try {
+      const { citeId, isFullCite } = node.attrs;
+      if (isFullCite) {
+        const text = state.fullCiteContents[citeId] || '';
+        console.log(text);
+        state.text((text || '').replace(/\u200b/g, ''));
+      } else {
+        state.renderInline(node);
+      }
+    } catch (e) {
+      console.log('eport cite error: ', e);
+    }
+  },
   default(state, node) {
     if (node.isAtom || node.isLeaf) return;
 
