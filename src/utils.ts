@@ -12,6 +12,7 @@ import {
   Paragraph,
   SectionType,
   TextRun,
+  VerticalAlign,
 } from 'docx';
 import { Node as ProsemirrorNode } from 'prosemirror-model';
 import styles from './styles';
@@ -129,7 +130,7 @@ function getHeaderAndFooter(pageOptions: any = {}, getImageBuffer: any) {
       const { arrayBuffer, width: rawW, height: rawH } = getImageBuffer(pageOptions.header.image);
 
       const aspect = rawH / rawW;
-      const height = 50;
+      const height = 30;
 
       image = new ImageRun({
         data: arrayBuffer,
@@ -147,11 +148,9 @@ function getHeaderAndFooter(pageOptions: any = {}, getImageBuffer: any) {
               ...(image ? [image, new TextRun('  ')] : []),
               new TextRun(pageOptions.header.text),
             ],
+            style: 'Header2',
             // eslint-disable-next-line @typescript-eslint/no-use-before-define
             alignment: getAlignment(pageOptions.header.position),
-            // spacing: {
-            //   before: image ? 0 - convertMillimetersToTwip(18) : 0,
-            // },
           }),
         ],
       }),
@@ -168,6 +167,7 @@ function getHeaderAndFooter(pageOptions: any = {}, getImageBuffer: any) {
                 children: [PageNumber.CURRENT],
               }),
             ],
+            style: 'Footer2',
             // eslint-disable-next-line @typescript-eslint/no-use-before-define
             alignment: getAlignment(pageOptions.footer.position),
           }),
