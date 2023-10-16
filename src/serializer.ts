@@ -440,10 +440,7 @@ export class DocxSerializerState<S extends Schema = any> {
         new Paragraph({
           children: node.textContent
             .split('\n')
-            .map(
-              (text, idx, arr) =>
-                new TextRun({ text, break: idx > 0 && idx !== arr.length - 1 ? 1 : undefined }),
-            ),
+            .map((text, idx) => new TextRun({ text, break: idx > 0 ? 1 : undefined })),
           style: 'BlockCode',
         }),
       );
