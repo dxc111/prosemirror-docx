@@ -101,6 +101,8 @@ export class DocxSerializerState<S extends Schema = any> {
 
   private footnoteIdx: number;
 
+  private footnoteState = '';
+
   private footnoteIds: string[];
 
   private maxImageWidth = 600;
@@ -116,6 +118,7 @@ export class DocxSerializerState<S extends Schema = any> {
     private numberingStyles: Record<NumberingStyles, any> | null = null,
     private cslFormatService: any = null,
     private bibliographyTitle = 'Bibliography',
+    footnoteState = 'disable',
   ) {
     this.nodes = nodes;
     this.marks = marks;
@@ -126,6 +129,7 @@ export class DocxSerializerState<S extends Schema = any> {
     this.footnoteIds = [];
     this.fullCiteContents = fullCiteContents;
     this.pageBreak = pageBreak;
+    this.footnoteState = footnoteState;
   }
 
   renderContent(parent: ProsemirrorNode, opts?: IParagraphOptions) {
@@ -433,9 +437,17 @@ export class DocxSerializerState<S extends Schema = any> {
   }
 
   footnoteRef(id: string) {
+    if (this.footnoteState === 'disable') return;
     this.footnoteIds.push(id);
     this.footnoteIdx += 1;
-    this.current.push(new FootnoteReferenceRun(this.footnoteIdx));
+    this.current.push(
+      this.footnoteState === 'endnotes'
+        ? new TextRun({
+            text: `${this.footnoteIdx}`,
+            style: 'FootnoteReference',
+          })
+        : new FootnoteReferenceRun(this.footnoteIdx),
+    );
   }
 
   image(src: string, align: AlignOptions = 'center', widthPercent = 90) {
@@ -639,7 +651,19 @@ export class DocxSerializer<S extends Schema = any> {
     numberingStyles: Record<NumberingStyles, any> | null = null,
     cslFormatService: any = null,
     bibliographyTitle = 'Bibliography',
+    footnoteTitle = 'Footnotes',
+    log?: (...args: any[]) => void,
   ) {
+    const enableFootnotes = !!pageOptions?.footnotes;
+    const isEndNotes = pageOptions?.footnotes && pageOptions?.footnotesPosition === 'page';
+    let footnoteState = enableFootnotes ? 'enable' : 'disable';
+    if (isEndNotes) {
+      footnoteState = 'endnotes';
+    }
+
+    if (log) {
+      log('isEndNotes: ', isEndNotes);
+    }
     const state = new DocxSerializerState<S>(
       this.nodes,
       this.marks,
@@ -649,6 +673,7 @@ export class DocxSerializer<S extends Schema = any> {
       numberingStyles,
       cslFormatService,
       bibliographyTitle,
+      footnoteState,
     );
     state.renderContent(content);
     const f: Record<number, any> = footnotes.reduce((acc: Record<number, any>, cur, idx) => {
@@ -658,10 +683,61 @@ export class DocxSerializer<S extends Schema = any> {
       return acc;
     }, {});
 
+    try {
+      if (isEndNotes && footnotes.length > 0) {
+        const idx = state.children.findIndex((c: any) => c === '[[THIS_IS_A_FOOTNOTES_HOLE]]');
+        if (idx > -1) {
+          if (log) {
+            log('Bibliography is Last');
+          }
+          state.children.splice(
+            idx,
+            1,
+            new Paragraph({ children: [] }),
+            new Paragraph({
+              text: footnoteTitle,
+              style: 'BibliographyTitle',
+            }),
+            ...footnotes.map(
+              (footnote, i) =>
+                new Paragraph({
+                  style: 'Bibliography',
+                  children: [new TextRun(`${i + 1}. `), new TextRun(footnote)],
+                }),
+            ),
+          );
+        } else {
+          state.children.push(
+            new Paragraph({ children: [] }),
+            new Paragraph({
+              text: footnoteTitle,
+              style: 'BibliographyTitle',
+            }),
+            ...footnotes.map(
+              (footnote, i) =>
+                new Paragraph({
+                  style: 'Bibliography',
+                  children: [new TextRun(`${i + 1}. `), new TextRun(footnote)],
+                }),
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      if (log) {
+        log('Error adding footnotes: ', e);
+      }
+    } finally {
+      const index = state.children.findIndex((c: any) => c === '[[THIS_IS_A_FOOTNOTES_HOLE]]');
+      if (index > -1) {
+        state.children.splice(index, 1);
+      }
+    }
+
     return createDocFromState(
       state,
       footerText,
-      f,
+      isEndNotes || !enableFootnotes ? {} : f,
       pageOptions,
       options.getImageBuffer,
       externalStyles,
