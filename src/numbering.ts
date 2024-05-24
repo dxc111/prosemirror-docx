@@ -73,7 +73,7 @@ function makeLevels(type: NumberingStyles, extraStyles: any) {
       alignment: AlignmentType.START,
       style: {
         run: {
-          size: '18',
+          size: extraStyles?.size || 18,
           color: extraStyles?.listStyleColor || 'auto',
         },
         paragraph: {
@@ -98,8 +98,8 @@ function makeLevels(type: NumberingStyles, extraStyles: any) {
       },
       paragraph: {
         indent: {
-          left: convertInchesToTwip((level + 1) / 2),
-          hanging: convertInchesToTwip(0.18),
+          left: convertInchesToTwip(0.25 * (level + 1)),
+          hanging: convertInchesToTwip(0.25),
         },
       },
     },
