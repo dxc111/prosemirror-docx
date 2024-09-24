@@ -1,4 +1,4 @@
-import { BorderStyle, HeadingLevel, UnderlineType } from 'docx';
+import { AlignmentType, BorderStyle, HeadingLevel, UnderlineType } from 'docx';
 import { DocxSerializer, MarkSerializer, NodeSerializer } from './serializer';
 import { coverColorToHex } from './utils';
 import sizeTransfer from './sizeTransfer';
@@ -133,12 +133,17 @@ export const defaultNodes: NodeSerializer = {
   // Technical
   latex(state, node) {
     // state.math(getLatexFromNode(node), { inline: true });
-    state.math(node.attrs.input, { inline: true });
+    // state.math(node.attrs.input, { inline: true });
+    state.imageInline(node.attrs.input);
   },
   blocked_latex(state, node) {
-    const { id = Date.now(), numbered } = node.attrs;
-    state.math(node.attrs.input, { inline: false, numbered, id });
-    state.closeBlock(node);
+    // const { id = Date.now(), numbered } = node.attrs;
+    // state.math(node.attrs.input, { inline: false, numbered, id });
+    // state.closeBlock(node);
+    state.imageInline(node.attrs.input);
+    state.closeBlock(node, {
+      alignment: AlignmentType.CENTER,
+    });
   },
   link(state, node) {
     // Note, this is handled specifically in the serializer
