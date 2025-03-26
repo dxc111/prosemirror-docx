@@ -45,7 +45,7 @@ const colors = [
 ];
 export const defaultNodes: NodeSerializer = {
   text(state, node) {
-    state.text((node.text ?? '').replace(/\u200b/g, '').replace(/\u00A0/g, ' '));
+    state.text(node.text ?? '');
   },
   paragraph(state, node) {
     if (node.attrs.footnotesHole) {
