@@ -165,6 +165,9 @@ export const defaultNodes: NodeSerializer = {
   columns(state, node) {
     state.columns(node);
   },
+  multi_columns(state, node) {
+    state.equalColumns(node);
+  },
   inlineCitation(state, node) {
     try {
       const { citeId, isFullCite } = node.attrs;
@@ -193,25 +196,25 @@ export const defaultNodes: NodeSerializer = {
         //   state.text(midText);
         // }
       } else {
-        let href = '';
-        try {
-          if (
-            String(citeId || '').startsWith('zotero') &&
-            node.firstChild?.type.name.startsWith('bio_')
-          ) {
-            href = [...citeId.matchAll(zoteroReg)].at(-1)?.[2];
-          }
-        } catch (e) {
-          console.log('eport cite error: ', e);
-        }
+        // let href = '';
+        // try {
+        //   if (
+        //     String(citeId || '').startsWith('zotero') &&
+        //     node.firstChild?.type.name.startsWith('bio_')
+        //   ) {
+        //     href = [...citeId.matchAll(zoteroReg)].at(-1)?.[2];
+        //   }
+        // } catch (e) {
+        //   console.log('eport cite error: ', e);
+        // }
 
-        if (href) {
-          state.openLink(href);
-        }
+        // if (href) {
+        //   state.openLink(href);
+        // }
         state.renderInline(node);
-        if (href) {
-          state.closeLink();
-        }
+        // if (href) {
+        //   state.closeLink();
+        // }
       }
     } catch (e) {
       console.log('eport cite error: ', e);
