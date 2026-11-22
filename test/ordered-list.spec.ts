@@ -1,6 +1,6 @@
 import { convertInchesToTwip, LevelFormat, Packer } from 'docx';
 import JSZip from 'jszip';
-import { Schema } from 'prosemirror-model';
+import { Node as ProsemirrorNode, Schema } from 'prosemirror-model';
 import { TextDecoder, TextEncoder } from 'util';
 import { DocxSerializer, DocxSerializerState, NodeSerializer } from '../src/serializer';
 import { getImageType } from '../src/utils';
@@ -14,12 +14,17 @@ const schema = new Schema({
     text: { group: 'inline' },
     image: { attrs: { src: {} }, group: 'block' },
     ordered_list: {
-      attrs: { order: { default: 1 }, orderPrefix: { default: '' } },
+      attrs: {
+        order: { default: 1 },
+        orderPrefix: { default: '' },
+      },
       content: 'list_item+',
       group: 'block',
     },
     bullet_list: { content: 'list_item+', group: 'block' },
     list_item: { content: 'paragraph block*' },
+    columns: { content: 'column+', group: 'block' },
+    column: { attrs: { basis: { default: '50' } }, content: 'block+' },
     table: { content: 'table_row+', group: 'block' },
     table_row: { content: 'table_cell+' },
     table_cell: {
@@ -61,6 +66,10 @@ const nodes: NodeSerializer = {
   list_item(state, node, parent, index) {
     state.renderListItem(node, index);
   },
+  columns(state, node) {
+    state.columns(node);
+  },
+  column() {},
   table_cell() {},
   table_row() {},
   table(state, node) {
@@ -85,7 +94,11 @@ function render(content: any, numberingStyles: any = null, nodeSerializers = nod
   return state;
 }
 
-async function serializeXml(content: any, getImageBuffer: any = () => null as any) {
+async function serializeXml(
+  content: any,
+  getImageBuffer: any = () => null as any,
+  numberingStyles: any = null,
+) {
   const serializer = new DocxSerializer(nodes, {});
   const wordDocument = serializer.serialize(
     content,
@@ -94,6 +107,8 @@ async function serializeXml(content: any, getImageBuffer: any = () => null as an
     [],
     {},
     {},
+    null,
+    numberingStyles,
   );
   const zip = await JSZip.loadAsync(await Packer.toBuffer(wordDocument));
   return {
@@ -297,5 +312,230 @@ describe('ordered list numbering', () => {
 
     expect(getImageType('app-local://assets/image-id', jpeg.buffer)).toBe('jpg');
     expect(getImageType('mismatched.png', jpeg)).toBe('jpg');
+  });
+});
+
+const dot = (type: string) => ({ type, format: 'dot' });
+const levelPresets = {
+  '1. a. i.': [dot('decimal'), dot('lower-alpha'), dot('lower-roman')],
+  '1) a) i)': ['decimal', 'lower-alpha', 'lower-roman'].map((type) => ({ type, format: 'paren' })),
+  '1. (a) (i)': [
+    dot('decimal'),
+    { type: 'lower-alpha', format: 'parens' },
+    { type: 'lower-roman', format: 'parens' },
+  ],
+  'A. a. i.': [dot('upper-alpha'), dot('lower-alpha'), dot('lower-roman')],
+  'I. A. 1.': [dot('upper-roman'), dot('upper-alpha'), dot('decimal')],
+};
+const mixedNumbered = (levels: any, listStyleType = 'decimal') => ({
+  numbered: { listStyleType, levels },
+});
+const bulletLevels = {
+  bullets: { levels: [{ type: 'disc' }, { type: 'circle' }, { type: 'square' }] },
+};
+const levelSummary = (numbering: any, count = 3) =>
+  numbering.levels.slice(0, count).map((level: any) => [level.format, level.text]);
+
+describe('per-level list styles', () => {
+  const nestedDoc = schema.node('doc', null, [
+    orderedList(1, [
+      listItem('One', [orderedList(1, [listItem('Two', [orderedList(1, [listItem('Three')])])])]),
+    ]),
+  ]);
+
+  it.each([
+    [
+      '1. a. i.',
+      [
+        [LevelFormat.DECIMAL, '%1.'],
+        [LevelFormat.LOWER_LETTER, '%2.'],
+        [LevelFormat.LOWER_ROMAN, '%3.'],
+      ],
+    ],
+    [
+      '1) a) i)',
+      [
+        [LevelFormat.DECIMAL, '%1)'],
+        [LevelFormat.LOWER_LETTER, '%2)'],
+        [LevelFormat.LOWER_ROMAN, '%3)'],
+      ],
+    ],
+    [
+      '1. (a) (i)',
+      [
+        [LevelFormat.DECIMAL, '%1.'],
+        [LevelFormat.LOWER_LETTER, '(%2)'],
+        [LevelFormat.LOWER_ROMAN, '(%3)'],
+      ],
+    ],
+    [
+      'A. a. i.',
+      [
+        [LevelFormat.UPPER_LETTER, '%1.'],
+        [LevelFormat.LOWER_LETTER, '%2.'],
+        [LevelFormat.LOWER_ROMAN, '%3.'],
+      ],
+    ],
+    [
+      'I. A. 1.',
+      [
+        [LevelFormat.UPPER_ROMAN, '%1.'],
+        [LevelFormat.UPPER_LETTER, '%2.'],
+        [LevelFormat.DECIMAL, '%3.'],
+      ],
+    ],
+  ] as const)('numbers reused nested levels with the %s preset', (name, expected) => {
+    const state = render(nestedDoc, mixedNumbered(levelPresets[name]));
+
+    expect(state.numbering).toHaveLength(1);
+    expect(levelSummary(state.numbering[0])).toEqual(expected);
+  });
+
+  it('cycles the three level styles from the fourth level on', () => {
+    const state = render(nestedDoc, mixedNumbered(levelPresets['1. (a) (i)']));
+    const { levels } = state.numbering[0] as any;
+
+    expect(levels).toHaveLength(9);
+    expect([levels[3].format, levels[3].text]).toEqual([LevelFormat.DECIMAL, '%4.']);
+    expect([levels[8].format, levels[8].text]).toEqual([LevelFormat.LOWER_ROMAN, '(%9)']);
+  });
+
+  it('uses the real depth and no parent prefix when a nested list needs its own definition', () => {
+    const doc = schema.node('doc', null, [
+      orderedList(1, [
+        listItem('Parent one', [orderedList(1, [listItem('Child one')])]),
+        listItem('Parent two', [
+          orderedList(3, [listItem('Child three', [orderedList(1, [listItem('Grandchild')])])]),
+        ]),
+      ]),
+    ]);
+    const state = render(doc, mixedNumbered(levelPresets['1. (a) (i)']));
+
+    expect(state.numbering).toHaveLength(2);
+    expect((state.numbering[1].levels[0] as any).start).toBe(3);
+    expect(levelSummary(state.numbering[1], 2)).toEqual([
+      [LevelFormat.LOWER_LETTER, '(%1)'],
+      [LevelFormat.LOWER_ROMAN, '(%2)'],
+    ]);
+  });
+
+  it('counts only ordered ancestors for an ordered list nested through a bullet list', () => {
+    const inner = orderedList(1, [listItem('Inner ordered')]);
+    const doc = schema.node('doc', null, [
+      orderedList(1, [listItem('Outer', [bulletList([listItem('Bullet', [inner])])])]),
+    ]);
+    const state = render(doc, mixedNumbered(levelPresets['A. a. i.']));
+
+    expect(state.numbering).toHaveLength(3);
+    expect(levelSummary(state.numbering[2], 1)).toEqual([[LevelFormat.LOWER_LETTER, '%1.']]);
+  });
+
+  it('keeps multi-level numbering for manually prefixed lists and the lists inside them', () => {
+    const child = orderedList(1, [listItem('Child')]);
+    const doc = schema.node('doc', null, [
+      orderedList(3, [listItem('Three', [child])], '1.2.'),
+      orderedList(1, [listItem('Plain')]),
+    ]);
+    const state = render(doc, mixedNumbered(levelPresets['1. (a) (i)'], 'lower-alpha'));
+
+    expect(state.numbering).toHaveLength(2);
+    expect(levelSummary(state.numbering[0], 2)).toEqual([
+      [LevelFormat.LOWER_LETTER, 'a.b.%1.'],
+      [LevelFormat.LOWER_LETTER, 'a.b.%1.%2.'],
+    ]);
+    expect(levelSummary(state.numbering[1], 2)).toEqual([
+      [LevelFormat.DECIMAL, '%1.'],
+      [LevelFormat.LOWER_LETTER, '(%2)'],
+    ]);
+  });
+
+  it('uses a bullet symbol per bullet nesting level', () => {
+    const doc = schema.node('doc', null, [
+      bulletList([
+        listItem('One', [
+          bulletList([
+            listItem('Two', [
+              orderedList(1, [listItem('Ordered', [bulletList([listItem('Three')])])]),
+            ]),
+          ]),
+        ]),
+      ]),
+    ]);
+    const state = render(doc, bulletLevels);
+    const texts = (numbering: any) => numbering.levels.slice(0, 4).map((level: any) => level.text);
+
+    expect(state.numbering).toHaveLength(3);
+    expect(texts(state.numbering[0])).toEqual(['●', '○', '■', '●']);
+    expect(texts(state.numbering[2]).slice(0, 2)).toEqual(['■', '●']);
+  });
+
+  it('leaves numbering untouched when levels is empty or missing', () => {
+    const doc = schema.node('doc', null, [
+      orderedList(1, [listItem('Parent', [orderedList(1, [listItem('Child')])])]),
+      bulletList([listItem('Bullet')]),
+    ]);
+    const base = {
+      numbered: { listStyleType: 'lower-roman' },
+      bullets: { listStyleType: 'square' },
+    };
+    const withEmpty = {
+      numbered: { ...base.numbered, levels: [] },
+      bullets: { ...base.bullets, levels: null },
+    };
+    const strip = (state: any) =>
+      state.numbering.map((numbering: any) => ({ ...numbering, reference: '' }));
+
+    expect(strip(render(doc, withEmpty))).toEqual(strip(render(doc, base)));
+    expect((render(doc, base).numbering[0].levels[1] as any).text).toBe('%1.%2.');
+  });
+
+  it('writes per-level formats and texts to numbering.xml', async () => {
+    const xml = await serializeXml(nestedDoc, undefined, mixedNumbered(levelPresets['A. a. i.']));
+
+    expect(xml.numbering).toMatch(
+      /<w:lvl w:ilvl="0"[^>]*>(?:(?!<\/w:lvl>).)*<w:numFmt w:val="upperLetter"\/><w:lvlText w:val="%1\."\/>/,
+    );
+    expect(xml.numbering).toMatch(
+      /<w:lvl w:ilvl="1"[^>]*>(?:(?!<\/w:lvl>).)*<w:numFmt w:val="lowerLetter"\/><w:lvlText w:val="%2\."\/>/,
+    );
+    expect(xml.numbering).toMatch(
+      /<w:lvl w:ilvl="2"[^>]*>(?:(?!<\/w:lvl>).)*<w:numFmt w:val="lowerRoman"\/><w:lvlText w:val="%3\."\/>/,
+    );
+  });
+
+  it('writes the Chinese preset with Chinese counting and full-width punctuation', async () => {
+    const levels = [
+      { type: 'simp-chinese-informal', format: 'comma' },
+      { type: 'simp-chinese-informal', format: 'fullParens' },
+      { type: 'decimal', format: 'dot' },
+      { type: 'decimal', format: 'fullParens' },
+    ];
+    const state = render(nestedDoc, mixedNumbered(levels));
+
+    expect(levelSummary(state.numbering[0], 5)).toEqual([
+      [LevelFormat.CHINESE_COUNTING, '%1、'],
+      [LevelFormat.CHINESE_COUNTING, '（%2）'],
+      [LevelFormat.DECIMAL, '%3.'],
+      [LevelFormat.DECIMAL, '（%4）'],
+      [LevelFormat.CHINESE_COUNTING, '%5、'],
+    ]);
+
+    const xml = await serializeXml(nestedDoc, undefined, mixedNumbered(levels));
+    expect(xml.numbering).toMatch(
+      /<w:lvl w:ilvl="1"[^>]*>(?:(?!<\/w:lvl>).)*<w:numFmt w:val="chineseCounting"\/><w:lvlText w:val="（%2）"\/>/,
+    );
+  });
+});
+
+describe('columns', () => {
+  it('puts the column break run directly in its paragraph', async () => {
+    const column = (text: string) => schema.node('column', null, [paragraph(text)]);
+    const doc = schema.node('doc', null, [
+      schema.node('columns', null, [column('A'), column('B')]),
+    ]);
+    const { document } = await serializeXml(doc);
+
+    expect(document).toContain('<w:br w:type="column"/>');
+    expect(document).not.toMatch(/<w:r>(?:(?!<\/w:r>).)*<w:r>/s);
   });
 });

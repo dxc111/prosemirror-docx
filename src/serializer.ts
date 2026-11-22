@@ -31,7 +31,7 @@ import {
   TextWrappingType,
   WidthType,
 } from 'docx';
-import { createNumbering, INumbering, NumberingStyles } from './numbering';
+import { createNumbering, getMixedLevels, INumbering, NumberingStyles } from './numbering';
 import { createDocFromState, createShortId, getImageType } from './utils';
 
 type Mutable<T> = {
@@ -52,6 +52,7 @@ type ListContext = {
   currentItem: number;
   depth: number;
   left: number;
+  legacy: boolean;
   level: number;
   reference: string;
   nextItemIndex: number;
@@ -530,6 +531,11 @@ export class DocxSerializerState<S extends Schema = any> {
     const start = style === 'numbered' ? normalizeListStart(node.attrs.order) : 1;
     const hasExplicitPrefix =
       style === 'numbered' && parseOrderPrefix(node.attrs.orderPrefix).length > 0;
+    // Manually prefixed ordered lists (e.g. "1.1. ") and the ordered lists inside them
+    // keep the "1.1.1." numbering even when the template defines per-level styles.
+    const legacy =
+      style === 'numbered' &&
+      (hasExplicitPrefix || this.listStack.some((context) => context.legacy));
 
     if (!hasExplicitPrefix && this.canReuseNumbering(parent, style, start)) {
       const level = parent.level + 1;
@@ -546,18 +552,27 @@ export class DocxSerializerState<S extends Schema = any> {
         start,
         currentItem: start,
         style,
+        legacy,
       };
     }
 
     if (parent) parent.childListItems.set(parent.level + 1, parent.currentItem);
     const reference = createShortId();
-    const numbering = createNumbering(reference, style, this.numberingStyles?.[style] || null);
+    const styleOptions = this.numberingStyles?.[style] || null;
+    const options = legacy && styleOptions ? { ...styleOptions, levels: undefined } : styleOptions;
+    const mixed = !!getMixedLevels(options);
+    const numbering = createNumbering(
+      reference,
+      style,
+      options,
+      this.listStack.filter((context) => context.style === style).length,
+    );
     const configuredNumbering = this.configureNumbering(
       numbering,
       style,
       parent?.left || 0,
       start,
-      this.getListPrefix(node, style),
+      mixed ? '' : this.getListPrefix(node, style),
     );
     this.numbering.push(configuredNumbering);
     this.numberingLevelStarts.set(reference, new Map([[0, start]]));
@@ -571,6 +586,7 @@ export class DocxSerializerState<S extends Schema = any> {
       start,
       currentItem: start,
       style,
+      legacy,
     };
   }
 
