@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm test*)",
+      "Bash(npm run lint*)",
+      "Bash(npm run build*)",
+      "Bash(npm run clean)"
+    ],
+    "deny": [
+      "Read(.env*)"
+    ]
+  }
+}
