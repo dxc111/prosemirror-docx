@@ -1,5 +1,6 @@
-dist/
-node_modules/
-yalc.lock
-.yalc/
-*.docx
+node_modules
+dist
+coverage
+.idea
+.DS_Store
+*.log
