@@ -3,7 +3,7 @@ import { DocxSerializer, MarkSerializer, NodeSerializer } from './serializer';
 import { coverColorToHex } from './utils';
 import sizeTransfer from './sizeTransfer';
 
-const LINE_TYPE: Record<string, (typeof UnderlineType)[keyof typeof UnderlineType]> = {
+const LINE_TYPE: Record<string, typeof UnderlineType[keyof typeof UnderlineType]> = {
   solid: UnderlineType.SINGLE,
   double: UnderlineType.DOUBLE,
   dotted: UnderlineType.DOTTED,

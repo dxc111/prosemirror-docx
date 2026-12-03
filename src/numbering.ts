@@ -47,7 +47,7 @@ const styles = {
 
 export type NumberingStyles = keyof typeof styles;
 
-const NumberedListTypes: Record<string, (typeof LevelFormat)[keyof typeof LevelFormat]> = {
+const NumberedListTypes: Record<string, typeof LevelFormat[keyof typeof LevelFormat]> = {
   decimal: LevelFormat.DECIMAL,
   'lower-alpha': LevelFormat.LOWER_LETTER,
   'upper-alpha': LevelFormat.UPPER_LETTER,

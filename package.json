@@ -26,7 +26,7 @@
   "homepage": "https://github.com/dxc111/prosemirror-docx",
   "scripts": {
     "clean": "rm -rf dist",
-    "build": "npm run clean && tsc -p . && rm -rf dist/test && mv dist/src/* dist && rmdir dist/src",
+    "build": "npm run clean && tsc -p .",
     "build:watch": "tsc -w -p .",
     "prepublishOnly": "npm run build",
     "test": "jest",
@@ -38,14 +38,14 @@
   },
   "dependencies": {
     "docx": "^9.5.0",
-    "prosemirror-model": "^1.14.3"
+    "prosemirror-model": "^1.19.0"
   },
   "devDependencies": {
     "@babel/plugin-proposal-optional-chaining": "^7.14.5",
     "@types/jest": "^26.0.23",
     "@types/markdown-it": "^12.0.2",
     "@types/mocha": "^8.2.2",
-    "@types/prosemirror-model": "^1.13.2",
+    "@types/node": "~16.18.0",
     "@types/prosemirror-test-builder": "^1.0.2",
     "@typescript-eslint/eslint-plugin": "^4.28.1",
     "@typescript-eslint/parser": "^4.28.1",
@@ -71,6 +71,9 @@
     "prosemirror-schema-basic": "^1.1.2",
     "prosemirror-test-builder": "^1.0.4",
     "ts-jest": "^26.5.6",
-    "typescript": "^4.3.4"
+    "typescript": "^4.9.5"
+  },
+  "overrides": {
+    "@types/node": "~16.18.0"
   }
 }

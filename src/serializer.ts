@@ -780,7 +780,7 @@ export class DocxSerializerState<S extends Schema = any> {
         // },
       }),
     );
-    let alignment: (typeof AlignmentType)[keyof typeof AlignmentType];
+    let alignment: typeof AlignmentType[keyof typeof AlignmentType];
     switch (align) {
       case 'right':
         alignment = AlignmentType.RIGHT;
