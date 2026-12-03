@@ -1,100 +1,107 @@
-# `prosemirror-docx-web`
+# prosemirror-docx
 
-This is a fork from prosemirror-docx
+[![CI](https://github.com/dxc111/prosemirror-docx/actions/workflows/test.yml/badge.svg)](https://github.com/dxc111/prosemirror-docx/actions/workflows/test.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
+[![docx v9.5](https://img.shields.io/badge/docx-v9.5-2b579a)](./package.json)
+[![TypeScript](https://img.shields.io/badge/TypeScript-Isomorphic-3178c6?logo=typescript)](./tsconfig.json)
 
-Export a [prosemirror](https://prosemirror.net/) document to a Microsoft Word file, using [docx](https://docx.js.org/).
+**English** | [简体中文](./README.zh-CN.md)
 
-![image](https://user-images.githubusercontent.com/913249/134953610-886047eb-2a21-4929-9a53-9a29d8f6184f.png)
+> **High-fidelity, isomorphic ProseMirror-to-Word (`.docx`) OOXML serializer for browser and Node.js publishing.**
 
-## Overview
+Enhanced fork of [`curvenote/prosemirror-docx`](https://github.com/curvenote/prosemirror-docx) (published as `prosemirror-docx-web`), evolved over **5+ years of production academic and rich-document publishing** to support complex multi-level numbering, continuous multi-column layouts, native Word bookmarks/cross-references, footnotes/endnotes, range comments, CSL/Zotero bibliographies, merged-cell tables, and LaTeX equations.
 
-`prosemirror-docx` has a similar structure to [prosemirror-markdown](https://github.com/prosemirror/prosemirror-markdown), with a `DocxSerializerState` object that you write to as you walk the document. It is a light wrapper around https://docx.js.org/, which actually does the export. Currently `prosemirror-docx` is write only (i.e. can export to, but can’t read from `*.docx`), and has most of the basic nodes covered (see below).
+---
 
-## Basic usage
+## Key Capabilities Beyond Upstream
 
-```ts
-import { defaultDocxSerializer, writeDocx } from 'prosemirror-docx';
-import { EditorState } from 'prosemirror-state';
-import { writeFileSync } from 'fs'; // Or some other way to write a file
+| Capability | Details |
+| --- | --- |
+| **9-Level Hybrid & CJK Numbering** | Generates complete 9-level (`ilvl 0..8`) native Word `numbering.xml` definitions with multi-level presets (`1. a. i.`, `1) a) i)`, `1. (a) (i)`, `A. a. i.`, `I. A. 1.`), Chinese ideographic counters (`一、`), custom start offsets, mixed bullet/ordered nesting recovery, and multi-paragraph list items. |
+| **Multi-Column Sections** | Exports proportional and equal-width multi-column blocks via `SectionType.CONTINUOUS` with ordered `ColumnBreak` placement and column-width-aware image scaling. |
+| **Academic Citations & CSL Bibliographies** | Supports inline and grouped CSL citations, Zotero reference links, configurable bibliography heading levels, and dedicated `BibliographyTitle` styles. |
+| **Footnotes, Endnotes & Range Comments** | Supports native page-bottom footnotes, end-of-document or pre-bibliography endnotes, custom footnote section titles, and native Word comment ranges (`CommentRangeStart` / `CommentRangeEnd`) with author/timestamp metadata. |
+| **Tables, Callouts, Code & Math** | Exports tables (`colspan`/`rowspan`, custom cell widths/borders, Apple Pages compatibility), bordered blockquotes, `BlockCode` shaded blocks, and inline/display LaTeX equations (`OMML` via `docx`). |
+| **Page Geometry & Binary Image Sniffing** | Configurable page margins, headers, and footers; sniffs `PNG` / `JPEG` / `GIF` / `BMP` magic bytes directly from `ArrayBuffer` / `Uint8Array` views so extensionless or custom-scheme (`blob:`, `app-local://`) assets export cleanly in both browsers and Node.js. |
 
-// Set up your prosemirror state/document as you normally do
-const state = EditorState.create({ schema: mySchema });
+---
 
-// If there are images, we will need to preload the buffers
-const opts = {
-  getImageBuffer(src: string) {
-    return anImageBuffer;
-  },
-};
+## Installation
 
-// Create a doc in memory, and then write it to disk
-const wordDocument = defaultDocxSerializer.serialize(state.doc, opts);
-
-writeDocx(wordDocument, (buffer) => {
-  writeFileSync('HelloWorld.docx', buffer);
-});
+```bash
+npm install prosemirror-docx-web
+# or
+pnpm add prosemirror-docx-web
 ```
 
-## Extended usage
+---
 
-Instead of using the `defaultDocxSerializer` you can override or provide cusome serializers.
+## Quick Start
+
+### 1. Basic Isomorphic Serialization (Browser or Node.js)
+
+Core serialization has zero Node `fs` dependencies and works identically in Web, Electron, Tauri, and Node.js:
 
 ```ts
-import { DocxSerializer, defaultNodes, defaultMarks } from 'prosemirror-docx';
+import { Packer } from 'docx';
+import { defaultDocxSerializer } from 'prosemirror-docx-web';
 
-const nodeSerializer = {
+const wordDocument = defaultDocxSerializer.serialize(editorState.doc, {
+  getImageBuffer(src: string) {
+    // Return { arrayBuffer, width, height } preloaded from browser fetch/cache or disk
+    return imageCache.get(src)!;
+  },
+});
+
+// In Browser: const blob = await Packer.toBlob(wordDocument);
+// In Node.js: const buffer = await Packer.toBuffer(wordDocument);
+```
+
+### 2. Custom Node & Mark Serializers + Style Overrides
+
+```ts
+import { DocxSerializer, defaultNodes, defaultMarks } from 'prosemirror-docx-web';
+
+const customNodes = {
   ...defaultNodes,
-  my_paragraph(state, node) {
-    state.renderInline(node);
+  callout(state, node) {
+    state.renderContent(node);
     state.closeBlock(node);
   },
 };
 
-export const myDocxSerializer = new DocxSerializer(nodeSerializer, defaultMarks);
+export const serializer = new DocxSerializer(
+  customNodes,
+  defaultMarks,
+  externalDocumentStyles,
+  customNumberingStyles,
+);
 ```
 
-The `state` is the `DocxSerializerState` and has helper methods to interact with `docx`.
+---
 
-## Supported Nodes
+## Supported ProseMirror Schema Coverage
 
-- text
-- paragraph
-- heading (levels)
-  - TODO: Support numbering of headings
-- blockquote
-  - TODO: No styles supported
-- code_block
-  - TODO: No styles supported
-- horizontal_rule
-- hard_break
-- ordered_list
-- unordered_list
-- list_item
-- image
-- math
-- equations (numbered & unnumbered)
+- **Block Nodes**: `paragraph`, `heading` (`H1–H6` + optional style bypass), `blockquote`, `code_block` (`BlockCode`), `horizontal_rule` (rule or page break), `ordered_list` / `bullet_list` / `list_item` (9-level mixed & CJK presets), `table` / `table_row` / `table_cell` / `table_header`, `columns` / `column`, `image` (block & inline), `math` / `latex` / `equation`, `footnote`, `bibliography` / `bibliography_display`.
+- **Inline Nodes & Marks**: `text` (XML control-character sanitized), `hard_break`, `em`, `strong`, `link`, `code`, `subscript`, `superscript`, `strikethrough`, `underline` (multi-style), `textColor`, `highlight`, `fontFamily`, `fontSize` (fractional pt → half-point), `comment`, `citation` / `group_bio_citation`, internal `Bookmark` cross-references.
 
-Planned:
+---
 
-- Tables
-- Internal References (e.g. see Table 1)
+## Development & OOXML Regression Suite
 
-## Supported Marks
+Tests pack real `.docx` archives in memory and inspect emitted `word/document.xml` and `word/numbering.xml` structures directly:
 
-- em
-- strong
-- link
-  - Note: this is actually treated as a node in docx, so ignored as a prosemirror mark, but supported.
-- code
-- subscript
-- superscript
-- strikethrough
-- underline
-- smallcaps
-- allcaps
+```bash
+npm ci
+npm run lint     # ESLint TypeScript static check
+npm test         # 30 Jest OOXML structural & numbering regression tests
+npm run build    # Compile TypeScript -> dist/
+```
 
-## Resources
+See [`CLAUDE.md`](./CLAUDE.md) and [`AGENTS.md`](./AGENTS.md) for module boundaries and OOXML serialization invariants.
 
-- [Prosemirror Docs](https://prosemirror.net/docs/)
-- [docx](https://docx.js.org/)
-- [prosemirror-markdown](https://github.com/ProseMirror/prosemirror-markdown) - similar implementation for markdown!
+---
+
+## Credits & License
+
+Originally created by [Rowan Cockett / Curvenote](https://github.com/curvenote/prosemirror-docx) and released under the [MIT License](./LICENSE).
